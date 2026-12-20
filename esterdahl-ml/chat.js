@@ -6,13 +6,10 @@
 
   var conversation = null;
   const privateView = location.origin === "http://127.0.0.1:8766";
-  async function endpoint(signal) {
+  async function endpoint() {
     if (privateView) return "/chat";
     if (location.origin !== "https://ajesterdahl.com") throw new Error("Unavailable");
-    const config = await fetch("server.json?t=" + Date.now(), {cache:"no-store", signal});
-    const {url} = await config.json();
-    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) throw new Error("Offline");
-    return url + "/chat";
+    return "https://api.ajesterdahl.com/chat";
   }
   var UNAVAILABLE = "Try again later or email ";
 
@@ -36,7 +33,7 @@
   function ask(text, update) {
     var controller = new AbortController();
     var timer = setTimeout(() => controller.abort(), 90000);
-    return endpoint(controller.signal).then(url => fetch(url, {
+    return endpoint().then(url => fetch(url, {
       redirect: "error",
       signal: controller.signal,
       method: "POST",
