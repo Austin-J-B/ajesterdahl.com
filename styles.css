@@ -112,7 +112,15 @@ html:has(.page-ml) { overflow-x:clip }
 .bubble a:not(.name)::after { transform:scaleX(1); bottom:0 }
 .bubble p { white-space:pre-wrap }
 .bubble-user { font:16px/22px var(--ui); margin-left:auto; width:fit-content; max-width:85%; padding:10px 18px; background:#171919; border:1px solid #333; border-radius:20px }
-.cot { color:#aaa; margin-bottom:12px; font-size:14px }
+.cot { color:#ccc; margin-bottom:12px; font:14px/1.55 var(--ui) }
+.cot summary { color:#ddd; width:fit-content; padding:4px 0 }
+.cot summary::marker,.cot code { color:var(--accent) }
+.cot code { display:block; margin:8px 0 }
+.cot ol { max-height:24dvh; overflow:auto; padding-left:32px; border-left:1px solid #444 }
+.cot li { padding:4px 8px }
+.cot details { margin:10px 0 }
+.cot button { width:auto; height:auto; font:13px var(--ui); padding:5px 12px; border-radius:8px }
+.cot pre { max-height:32dvh; overflow:auto; background:#101011; padding:12px; font:13px/1.5 Consolas,monospace; white-space:pre-wrap }
 summary { cursor:pointer }
 @media(max-width:760px) {
   header { padding:15px 0 }

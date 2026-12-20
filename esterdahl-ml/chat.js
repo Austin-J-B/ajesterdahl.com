@@ -4,49 +4,123 @@
   var log = document.querySelector(".chat-log");
 
 
-  var CHAT_URL = "http://127.0.0.1:8766/chat";
+  var conversation = null;
+  const privateView = location.origin === "http://127.0.0.1:8766";
+  async function endpoint(signal) {
+    if (privateView) return "/chat";
+    if (location.origin !== "https://ajesterdahl.com") throw new Error("Unavailable");
+    const config = await fetch("server.json?t=" + Date.now(), {cache:"no-store", signal});
+    const {url} = await config.json();
+    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) throw new Error("Offline");
+    return url + "/chat";
+  }
   var UNAVAILABLE = "Try again later or email ";
 
-  function ask(text) {
-    return fetch(CHAT_URL, {
+  async function readStream(response, update) {
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) throw new Error("Incomplete response");
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.type === "step") update(event);
+        if (event.type === "final") return event;
+      }
+    }
+  }
+
+  function ask(text, update) {
+    var controller = new AbortController();
+    var timer = setTimeout(() => controller.abort(), 90000);
+    return endpoint(controller.signal).then(url => fetch(url, {
+      redirect: "error",
+      signal: controller.signal,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text })
-    }).then(function (res) {
-      return res.json().then(function (data) {
-        if (!res.ok && !data.answer) throw new Error("bad");
+      headers: { "Content-Type": "application/json", "Accept": "application/x-ndjson" },
+      body: JSON.stringify({ text: text, conversation: conversation })
+    })).then(function (res) {
+      const response = res.headers.get("Content-Type")?.includes("application/x-ndjson")
+        ? readStream(res, event => {
+            clearTimeout(timer);
+            timer = setTimeout(() => controller.abort(), 90000);
+            update(event);
+          })
+        : res.json().then(data => ({code:res.status, data}));
+      return response.then(function ({code, data}) {
+        if (code === 409 && data.error === "expired") {
+          conversation = null;
+          return { answer: "This conversation expired. Send your message again to start a new one.", notice: true };
+        }
+        if (code !== 200) throw new Error("Unavailable");
+        if (data.error === "no_result") {
+          return { answer: "The prototype could not complete this turn. Try rephrasing your question.", notice: true, trace: data.trace, debug: data.debug };
+        }
+        if (data.conversation) conversation = data.conversation;
         return {
           answer: data.answer || UNAVAILABLE,
-          reasoning: data.reasoning || ""
+          trace: data.trace, debug: data.debug
         };
       });
     }).catch(function () {
       return { answer: UNAVAILABLE, reasoning: "" };
-    });
+    }).finally(() => clearTimeout(timer));
   }
 
-  function addMessage(role, text, reasoning) {
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function inspectTurn(trace, debug) {
+    const details = document.createElement("details");
+    details.className = "cot";
+    const count = trace.steps.length;
+    details.append(element("summary", "Reasoning · " + count + (count === 1 ? " step" : " steps")));
+    details.append(element("code", trace.status), element("p", trace.summary));
+    const list = document.createElement("ol");
+    for (const line of trace.steps) list.append(element("li", line));
+    details.append(count ? list : element("p", "No step was decoded."));
+    if (privateView && debug) {
+      const raw = document.createElement("details");
+      raw.append(element("summary", "Debug · Raw .pellk"));
+      raw.addEventListener("toggle", () => {
+        if (!raw.open || raw.querySelector("pre")) return;
+        const json = JSON.stringify(debug, null, 2);
+        const download = element("button", "Save JSON");
+        download.type = "button";
+        download.onclick = () => {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([json], {type:"application/json"}));
+          link.download = "pellucid-turn-" + Date.now() + ".json";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        };
+        const pre = element("pre", json);
+        pre.tabIndex = 0;
+        raw.append(download, pre);
+      });
+      details.append(raw);
+    }
+    return details;
+  }
+
+  function addMessage(role, text, result = {}) {
     var item = document.createElement("article");
     item.className = "bubble bubble-" + role;
 
     if (role === "assistant") {
       var speaker = document.createElement("div");
       speaker.className = "speaker";
-      speaker.textContent = text === UNAVAILABLE ? "Connection unavailable" : "Pellucid";
+      speaker.textContent = text === UNAVAILABLE ? "Connection unavailable" : result.notice ? "Demo status" : "Pellucid";
       item.appendChild(speaker);
     }
 
-    if (role === "assistant" && reasoning) {
-      var details = document.createElement("details");
-      details.className = "cot";
-      var summary = document.createElement("summary");
-      summary.textContent = "Reasoning";
-      var thought = document.createElement("p");
-      thought.textContent = reasoning;
-      details.appendChild(summary);
-      details.appendChild(thought);
-      item.appendChild(details);
-    }
+    if (result.trace) item.appendChild(inspectTurn(result.trace, result.debug));
 
     var body = document.createElement("p");
     body.textContent = text;
@@ -125,21 +199,55 @@
     const landed = submitMessage(text);
     input.disabled = true;
     form.querySelector("button").disabled = true;
-    const pending = document.createElement("p");
-    pending.className = "chat-hint";
-    pending.textContent = "\u2026";
+    const pending = document.createElement("details");
+    pending.className = "cot live";
+    const label = element("summary", "Reasoning · Waiting for the first step…");
+    const list = document.createElement("ol");
+    const raw = document.createElement("details");
+    const pre = document.createElement("pre");
+    raw.append(element("summary", "Debug · Live .pellk steps"), pre);
+    pending.append(label, list);
+    if (privateView) pending.append(raw);
+    const events = [];
+    function update(event) {
+      events.push(event);
+      const follow = list.scrollHeight - list.clientHeight - list.scrollTop < 10;
+      const followRaw = pre.scrollHeight - pre.clientHeight - pre.scrollTop < 10;
+      label.textContent = "Reasoning · " + events.length + (events.length === 1 ? " step" : " steps") + " · Live";
+      list.append(element("li", event.text));
+      if (privateView) pre.append(JSON.stringify(event.raw, null, 2) + "\n");
+      if (follow) list.scrollTop = list.scrollHeight;
+      if (followRaw) pre.scrollTop = pre.scrollHeight;
+    }
     landed.then(function () {
       log.appendChild(pending);
       log.scrollTop = log.scrollHeight;
     });
     log.setAttribute("aria-busy", "true");
-    const reply = ask(text).finally(() => log.removeAttribute("aria-busy"));
+    const reply = ask(text, update).finally(() => log.removeAttribute("aria-busy"));
     Promise.all([reply, landed]).then(function ([result]) {
+      const expanded = pending.open;
+      const position = list.scrollTop;
+      const top = log.scrollTop;
+      if (!result.trace && events.length) {
+        result.trace = {status:"interrupted", summary:"Connection lost. Only received steps are shown.",
+          steps:events.map(event => event.text)};
+        result.debug = {partial:true, steps:events.map(event => event.raw)};
+      }
       pending.remove();
       input.disabled = false;
       form.querySelector("button").disabled = false;
-      addMessage("assistant", result.answer, result.reasoning);
-      input.focus();
+      const item = addMessage("assistant", result.answer, result);
+      const details = item.querySelector(".cot");
+      if (expanded && details) {
+        details.open = true;
+        const finalList = details.querySelector("ol");
+        if (finalList) finalList.scrollTop = position;
+        const debug = details.querySelector("details");
+        if (debug) debug.open = raw.open;
+        log.scrollTop = top;
+      }
+      input.focus({preventScroll:true});
     });
   });
 
