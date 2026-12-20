@@ -1,43 +1,50 @@
-(function () {
-  var frames = Array.prototype.slice.call(document.querySelectorAll(".frame"));
-  if (frames.length < 2) return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  function shuffle(list) {
-    for (var i = list.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = list[i];
-      list[i] = list[j];
-      list[j] = tmp;
-    }
-    return list;
+const frames = [...document.querySelectorAll(".frame")];
+// Half the collection is axial. Interleave the two shuffled groups so
+// even the wrap from the last scan to the first changes perspective.
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
   }
+  return list;
+}
+const axial = frame => /-ax[.-]/.test(frame.src);
+const groups = shuffle([
+  shuffle(frames.filter(axial)),
+  shuffle(frames.filter(frame => !axial(frame)))
+]);
+frames[0].classList.remove("is-on");
+const slides = Array.from({ length: Math.max(...groups.map(group => group.length)) },
+  (_, i) => groups.map(group => group[i])).flat().filter(Boolean);
 
-  var order = shuffle(frames.slice());
-  var index = 0;
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const play = document.querySelector("#play");
+let running = !motion.matches;
+let index = 0;
+let timer;
 
-  frames.forEach(function (frame) {
-    frame.classList.remove("is-on");
-  });
-  order[0].classList.add("is-on");
+function schedule() {
+  clearTimeout(timer);
+  play.textContent = running ? "Ⅱ" : "▷";
+  play.setAttribute("aria-label", running ? "Pause slideshow" : "Play slideshow");
+  if (running && !document.hidden) timer = setTimeout(() => show(index + 1), 8000);
+}
 
-  function advance() {
-    order[index].classList.remove("is-on");
-    index += 1;
-    if (index >= order.length) {
-      var previous = order[order.length - 1];
-      shuffle(order);
-      if (order.length > 1 && order[0] === previous) {
-        var swap = 1 + Math.floor(Math.random() * (order.length - 1));
-        var tmp = order[0];
-        order[0] = order[swap];
-        order[swap] = tmp;
-      }
-      index = 0;
-    }
-    order[index].classList.add("is-on");
-    window.setTimeout(advance, 10000);
-  }
+function show(n) {
+  slides[index].classList.remove("is-on");
+  index = (n + slides.length) % slides.length;
+  const frame = slides[index];
+  frame.classList.add("is-on");
+  const names = { sag: "Sagittal", cor: "Coronal", ax: "Axial", sheet: "Contact sheet" };
+  document.querySelector(".scan-label").textContent = frame.getAttribute("src")
+    .split("/").pop().split(".")[0].split("-").map(x => names[x] || x.toUpperCase()).join(" · ");
+  document.querySelector("#count").textContent = String(index + 1).padStart(2, "0") + " / " + slides.length;
+  schedule();
+}
 
-  window.setTimeout(advance, 5000);
-})();
+document.querySelector("#prev").onclick = () => show(index - 1);
+document.querySelector("#next").onclick = () => show(index + 1);
+play.onclick = () => { running = !running; schedule(); };
+document.addEventListener("visibilitychange", schedule);
+motion.onchange = () => { running = !motion.matches; schedule(); };
+show(0);

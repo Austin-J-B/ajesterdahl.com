@@ -3,51 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pellucid — Esterdahl ML</title>
-  <meta name="description" content="Pellucid, from Esterdahl ML. A project aimed at hallucinations, interpretability, compute cost, and control in training.">
+  <title>Pellucid — A.J. Esterdahl</title>
+  <meta name="description" content="Pellucid. A new language model architecture with a vision for solving interpretability, defining each step of reasoning precisely, and advancing how humans understand and interact with AI.">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,14,500;0,14,600;1,18,600;1,72,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,14,500;0,14,600;1,18,600;1,72,600&family=DM+Sans:wght@400;500&family=Source+Serif+4:opsz,wght@18,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../styles.css">
 </head>
 <body class="page-ml">
-  <div class="stage" aria-hidden="true">
-    <img class="frame is-on" src="../assets/mri-sag-flair.jpg" alt="">
-  </div>
-  <div class="grain" aria-hidden="true"></div>
-
   <header>
-    <a class="name" href="../">A.J. Esterdahl</a>
+    <a class="name" href="../index.html">A.J. Esterdahl</a>
     <nav>
-      <a href="../">Home</a>
-      <a href="./" aria-current="page">Esterdahl ML</a>
+      <a href="../index.html">Home</a>
+      <a href="./index.html" aria-current="page">Pellucid</a>
     </nav>
   </header>
 
   <main class="ml">
-    <h1>Pellucid</h1>
-    <p class="summary">This project is designed to tackle the heaviest issues with modern transformers, including hallucinations, interpretability, compute resource cost, and lack of control in training.</p>
-
-    <section class="chat" aria-labelledby="chat-label">
-      <h2 id="chat-label">Chat with the prototype now:</h2>
-      <div class="chat-log" role="log" aria-live="polite" aria-relevant="additions">
-        <p class="chat-hint">Send a message. Replies show up here, and the reasoning for each one opens from the line above it.</p>
-      </div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="intro">
+      <p class="eyebrow">Research prototype</p>
+      <h1>Pellucid</h1>
+      <p class="summary">A new language model architecture with a vision for solving interpretability, defining each step of reasoning precisely, and advancing how humans understand and interact with AI.</p>
+    </div>
+    <section class="chat" aria-label="Pellucid chat">
+      <div class="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
       <form class="composer">
         <label class="visually-hidden" for="chat-input">Message</label>
-        <textarea id="chat-input" rows="1" placeholder="Type a message"></textarea>
-        <button type="submit">Send</button>
+        <textarea id="chat-input" rows="1" placeholder="Message Pellucid"></textarea>
+        <button type="submit" aria-label="Send message">↑</button>
       </form>
     </section>
   </main>
 
-  <footer class="foot">
-    <p class="contact">
-      <a href="https://x.com/ajesterdahl">@ajesterdahl on Twitter/X</a>
-      <a href="mailto:ajesterdahl@pm.me">ajesterdahl@pm.me</a>
-    </p>
-  </footer>
+  <script src="orbit.js"></script>
   <script src="chat.js"></script>
+  <script src="../navigation.js"></script>
 </body>
 </html>
