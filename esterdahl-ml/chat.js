@@ -244,7 +244,7 @@
     button.replaceChildren(square);
     const pending = document.createElement("details");
     pending.className = "cot live";
-    const label = element("summary", "Reasoning · Waiting for the first step…");
+    const label = element("summary", "Connecting to Pellucid…");
     const list = document.createElement("ol");
     const raw = document.createElement("details");
     const pre = document.createElement("pre");
@@ -267,11 +267,17 @@
     live.append(pending, partial);
     function update(event) {
       if (event.type === "start") {
+        if (!turn.stopping) label.textContent = "Reading your message…";
         turn.key = event.cancel;
         if (turn.stopping) cancel(turn);
         return;
       }
       if (turn.stopping) return;
+      if (event.type === "stage") {
+        if (!events.length) label.textContent = event.stage === "reading"
+          ? "Reading your message…" : "Reasoning · Preparing the first step…";
+        return;
+      }
       if (event.type === "answer") {
         partial.hidden = false;
         partial.append(event.text);
