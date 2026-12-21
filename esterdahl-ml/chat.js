@@ -39,7 +39,7 @@
       signal: controller.signal,
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/x-ndjson" },
-      body: JSON.stringify({ text: text, conversation: conversation })
+      body: JSON.stringify({ text: text, conversation: conversation, turn: turn.id })
     })).then(function (res) {
       const response = res.headers.get("Content-Type")?.includes("application/x-ndjson")
         ? readStream(res, event => {
@@ -193,6 +193,19 @@
 
   const button = form.querySelector("button");
   let current;
+  // pagehide covers reload, navigation and tab close without stopping on tab switches.
+  window.addEventListener("pagehide", () => {
+    const turn = current;
+    if (!turn || turn.finished) return;
+    clearInterval(turn.heartbeat);
+    turn.stopping = true;
+    try {
+      navigator.sendBeacon(privateView ? "/chat" : "https://api.ajesterdahl.com/chat",
+        JSON.stringify({cancel:turn.key || turn.id}));
+    } finally {
+      turn.abort();
+    }
+  });
   async function cancel(turn) {
     if (!turn.key || turn.sent) return;
     turn.sent = true;
@@ -241,7 +254,14 @@
     const events = [];
     const partial = element("p", "");
     partial.hidden = true;
-    const turn = current = {label};
+    const turn = current = {label, id: crypto.randomUUID()};
+    // A short lease also covers lost beacons, crashes and dropped connections.
+    turn.heartbeat = setInterval(() => {
+      if (turn.stopping) return;
+      endpoint().then(url => fetch(url, {method:"POST", redirect:"error",
+        body:JSON.stringify({heartbeat:turn.id}), signal:AbortSignal.timeout(5000)
+      })).catch(() => {});
+    }, 6000);
     const live = element("article", "");
     live.className = "bubble bubble-assistant";
     live.append(pending, partial);
@@ -273,6 +293,8 @@
     });
     log.setAttribute("aria-busy", "true");
     const reply = ask(text, update, turn).finally(() => {
+      clearInterval(turn.heartbeat);
+      turn.finished = true;
       clearTimeout(turn.limit);
       log.removeAttribute("aria-busy");
       button.disabled = true;
