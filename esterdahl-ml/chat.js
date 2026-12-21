@@ -24,14 +24,15 @@
       buffer = lines.pop();
       for (const line of lines) {
         const event = JSON.parse(line);
-        if (event.type === "step") update(event);
+        if (event.type !== "final") update(event);
         if (event.type === "final") return event;
       }
     }
   }
 
-  function ask(text, update) {
+  function ask(text, update, turn) {
     var controller = new AbortController();
+    turn.abort = () => controller.abort();
     var timer = setTimeout(() => controller.abort(), 90000);
     return endpoint().then(url => fetch(url, {
       redirect: "error",
@@ -48,6 +49,7 @@
           })
         : res.json().then(data => ({code:res.status, data}));
       return response.then(function ({code, data}) {
+        if (data.stopped) return {stopped:true};
         if (code === 409 && data.error === "expired") {
           conversation = null;
           return { answer: "This conversation expired. Send your message again to start a new one.", notice: true };
@@ -189,13 +191,44 @@
     });
   }
 
+  const button = form.querySelector("button");
+  let current;
+  async function cancel(turn) {
+    if (!turn.key || turn.sent) return;
+    turn.sent = true;
+    try {
+      const response = await fetch(await endpoint(), {
+        method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({cancel:turn.key}), signal:AbortSignal.timeout(5000)
+      });
+      if (!response.ok && response.status !== 404) turn.abort();
+    } catch { turn.abort(); }
+  }
+  function stop() {
+    if (!current || current.stopping) return;
+    current.stopping = true;
+    button.disabled = true;
+    button.setAttribute("aria-label", "Stopping response");
+    current.label.textContent = "Stopping…";
+    current.limit = setTimeout(current.abort, 8000);
+    cancel(current);
+  }
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && current) stop();
+  });
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (current) return stop();
     var text = input.value.trim();
     if (!text || input.disabled) return;
     const landed = submitMessage(text);
     input.disabled = true;
-    form.querySelector("button").disabled = true;
+    button.setAttribute("aria-label", "Stop response");
+    button.title = "Stop response (Esc)";
+    const square = element("span", "");
+    square.style.cssText = "display:block;width:11px;height:11px;border-radius:2px;background:currentColor;margin:auto";
+    button.replaceChildren(square);
     const pending = document.createElement("details");
     pending.className = "cot live";
     const label = element("summary", "Reasoning · Waiting for the first step…");
@@ -206,7 +239,25 @@
     pending.append(label, list);
     if (privateView) pending.append(raw);
     const events = [];
+    const partial = element("p", "");
+    partial.hidden = true;
+    const turn = current = {label};
+    const live = element("article", "");
+    live.className = "bubble bubble-assistant";
+    live.append(pending, partial);
     function update(event) {
+      if (event.type === "start") {
+        turn.key = event.cancel;
+        if (turn.stopping) cancel(turn);
+        return;
+      }
+      if (turn.stopping) return;
+      if (event.type === "answer") {
+        partial.hidden = false;
+        partial.append(event.text);
+        log.scrollTop = log.scrollHeight;
+        return;
+      }
       events.push(event);
       const follow = list.scrollHeight - list.clientHeight - list.scrollTop < 10;
       const followRaw = pre.scrollHeight - pre.clientHeight - pre.scrollTop < 10;
@@ -217,23 +268,38 @@
       if (followRaw) pre.scrollTop = pre.scrollHeight;
     }
     landed.then(function () {
-      log.appendChild(pending);
+      log.appendChild(live);
       log.scrollTop = log.scrollHeight;
     });
     log.setAttribute("aria-busy", "true");
-    const reply = ask(text, update).finally(() => log.removeAttribute("aria-busy"));
+    const reply = ask(text, update, turn).finally(() => {
+      clearTimeout(turn.limit);
+      log.removeAttribute("aria-busy");
+      button.disabled = true;
+    });
     Promise.all([reply, landed]).then(function ([result]) {
       const expanded = pending.open;
       const position = list.scrollTop;
       const top = log.scrollTop;
+      current = null;
+      if (result.stopped || (turn.stopping && result.answer === UNAVAILABLE)) {
+        const note = result.stopped ? "Stopped" : "Stop unconfirmed";
+        result.answer = partial.textContent ? partial.textContent + "… · " + note : note;
+        result.trace = {status:note, summary:result.stopped ? "This turn was discarded." : "Connection lost.",
+          steps:events.map(event => event.text)};
+        result.debug = {partial:true, steps:events.map(event => event.raw)};
+      }
       if (!result.trace && events.length) {
         result.trace = {status:"interrupted", summary:"Connection lost. Only received steps are shown.",
           steps:events.map(event => event.text)};
         result.debug = {partial:true, steps:events.map(event => event.raw)};
       }
-      pending.remove();
+      live.remove();
       input.disabled = false;
-      form.querySelector("button").disabled = false;
+      button.disabled = false;
+      button.textContent = "↑";
+      button.title = "Send message";
+      button.setAttribute("aria-label", "Send message");
       const item = addMessage("assistant", result.answer, result);
       const details = item.querySelector(".cot");
       if (expanded && details) {
