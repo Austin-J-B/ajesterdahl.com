@@ -102,13 +102,14 @@
       if (quotient) tex = "\\frac{" + quotient[1] + "}{" + quotient[2] + "}";
       return formula(tex, block, text);
     }
-    if (/^(?:[-+0-9( ]*\\[a-zA-Z]+|[a-zA-Z]\s*[=^_])/.test(value)) {
+    if (/\\[a-zA-Z]+/.test(value) || (/^[\dA-Za-z+*/^_{}=(). -]+$/.test(value)
+        && !/[a-zA-Z]{2}/.test(value) && /[a-zA-Z]/.test(value))) {
       return formula(value, block, text);
     }
     return text;
   }
 
-  function renderAnswer(body, text) {
+  function renderMath(body, text, block) {
     const math = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$([^$\n]+?)\$/g;
     let start = 0;
     for (const match of text.matchAll(math)) {
@@ -119,16 +120,17 @@
       start = match.index + match[0].length;
     }
     if (start) body.append(text.slice(start));
-    else text.split(/(\n\n)/).forEach(line => body.append(expression(line, true)));
+    else text.split(/(\n\n)/).forEach(line => body.append(expression(line, block)));
   }
 
   function stepLine(text) {
     const line = element("li", "");
     const pos = text.lastIndexOf(" · ");
-    if (pos < 0) line.append(text);
+    if (pos < 0) renderMath(line, text, false);
     else {
       if (text.startsWith("Selected answer")) line.className = "selected-math";
-      line.append(text.slice(0, pos + 3), expression(text.slice(pos + 3), false));
+      line.append(text.slice(0, pos + 3));
+      renderMath(line, text.slice(pos + 3), false);
     }
     return line;
   }
@@ -180,7 +182,7 @@
     if (result.trace) item.appendChild(inspectTurn(result.trace, result.debug));
 
     var body = document.createElement("p");
-    if (role === "assistant" && !result.notice && !result.stopped) renderAnswer(body, text);
+    if (role === "assistant" && !result.notice && !result.stopped) renderMath(body, text, true);
     else body.textContent = text;
     if (role === "assistant" && text === UNAVAILABLE) {
       var email = document.createElement("a");
