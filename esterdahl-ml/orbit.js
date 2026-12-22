@@ -94,7 +94,7 @@ function draw(now) {
   const waiting = conversation.getAttribute("aria-busy") === "true";
   activity += (Number(waiting) - activity) * (1 - Math.exp(-elapsed / 450));
   if (activity > .001) phase += elapsed * 2 * Math.PI / 5400;
-  angle += elapsed * (document.body.classList.contains("active") ? .000055 : .00013);
+  angle += elapsed * (document.body.classList.contains("active") ? .000033 : .000078);
   last = now;
   const r = Math.min(canvas.width, canvas.height) * .403;
   if (paint) return paint(r);
