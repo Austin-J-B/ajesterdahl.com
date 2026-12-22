@@ -118,6 +118,12 @@ html:has(.page-ml) { overflow-x:clip }
 .cot code { display:block; margin:8px 0 }
 .cot ol { max-height:24dvh; overflow:auto; padding-left:32px; border-left:1px solid #444 }
 .cot li { padding:4px 8px }
+.bubble .formula { display:inline-block; max-width:100%; overflow-x:auto; vertical-align:middle; white-space:nowrap; padding:3px 1px }
+.bubble .formula.block { display:block; font-size:1.14em; margin:6px 0 }
+.bubble .formula .katex-display { margin:0; text-align:left }
+.bubble .formula .katex-display > .katex { text-align:left }
+.cot .formula { color:#fff; font-size:.96em }
+.cot .selected-math .formula { color:var(--accent) }
 .cot details { margin:10px 0 }
 .cot button { width:auto; height:auto; font:13px var(--ui); padding:5px 12px; border-radius:8px }
 .cot pre { max-height:32dvh; overflow:auto; background:#101011; padding:12px; font:13px/1.5 Consolas,monospace; white-space:pre-wrap }

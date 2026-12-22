@@ -75,6 +75,64 @@
     return node;
   }
 
+  function formula(source, block, fallback = source) {
+    if (!window.katex || source.length > 1024) return fallback;
+    const span = element("span", "");
+    span.className = block ? "formula block" : "formula";
+    try {
+      window.katex.render(source, span, {
+        displayMode: block, trust: false, strict: "error", throwOnError: true,
+        maxSize: 12, maxExpand: 200, output: "htmlAndMathml"
+      });
+      return span;
+    } catch {
+      return fallback;
+    }
+  }
+
+  // Only infer math from a complete numeric expression or a standalone TeX answer.
+  function expression(text, block) {
+    const value = text.trim();
+    if (/^[-+0-9. ()*/^×÷−=]+$/.test(value) && /\d/.test(value)) {
+      let tex = value.replace(/−/g, "-").replace(/[×*]/g, "\\times ")
+        .replace(/÷/g, "\\div ").replace(/\^\s*(-?\d+(?:\.\d+)?)/g, "^{$1}");
+      const ratio = tex.match(/^(-?)(\d+)\s*\/\s*(\d+)$/);
+      const quotient = tex.match(/^\(\(([^()/]+)\)\s*\/\s*(\d+)\)$/);
+      if (ratio) tex = ratio[1] + "\\frac{" + ratio[2] + "}{" + ratio[3] + "}";
+      if (quotient) tex = "\\frac{" + quotient[1] + "}{" + quotient[2] + "}";
+      return formula(tex, block, text);
+    }
+    if (/^(?:[-+0-9( ]*\\[a-zA-Z]+|[a-zA-Z]\s*[=^_])/.test(value)) {
+      return formula(value, block, text);
+    }
+    return text;
+  }
+
+  function renderAnswer(body, text) {
+    const math = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$([^$\n]+?)\$/g;
+    let start = 0;
+    for (const match of text.matchAll(math)) {
+      // Leave ordinary prices such as "$15 and $30" alone.
+      if (match[4] && (/\s$/.test(match[4]) || /\d/.test(text[match.index + match[0].length] || ""))) continue;
+      body.append(text.slice(start, match.index),
+        formula(match[1] || match[2] || match[3] || match[4], !!(match[1] || match[2]), match[0]));
+      start = match.index + match[0].length;
+    }
+    if (start) body.append(text.slice(start));
+    else text.split(/(\n\n)/).forEach(line => body.append(expression(line, true)));
+  }
+
+  function stepLine(text) {
+    const line = element("li", "");
+    const pos = text.lastIndexOf(" · ");
+    if (pos < 0) line.append(text);
+    else {
+      if (text.startsWith("Selected answer")) line.className = "selected-math";
+      line.append(text.slice(0, pos + 3), expression(text.slice(pos + 3), false));
+    }
+    return line;
+  }
+
   function inspectTurn(trace, debug) {
     const details = document.createElement("details");
     details.className = "cot";
@@ -82,7 +140,7 @@
     details.append(element("summary", "Reasoning · " + count + (count === 1 ? " step" : " steps")));
     details.append(element("code", trace.status), element("p", trace.summary));
     const list = document.createElement("ol");
-    for (const line of trace.steps) list.append(element("li", line));
+    for (const line of trace.steps) list.append(stepLine(line));
     details.append(count ? list : element("p", "No step was decoded."));
     if (privateView && debug) {
       const raw = document.createElement("details");
@@ -122,7 +180,8 @@
     if (result.trace) item.appendChild(inspectTurn(result.trace, result.debug));
 
     var body = document.createElement("p");
-    body.textContent = text;
+    if (role === "assistant" && !result.notice && !result.stopped) renderAnswer(body, text);
+    else body.textContent = text;
     if (role === "assistant" && text === UNAVAILABLE) {
       var email = document.createElement("a");
       email.href = "mailto:ajesterdahl@pm.me";
@@ -288,7 +347,7 @@
       const follow = list.scrollHeight - list.clientHeight - list.scrollTop < 10;
       const followRaw = pre.scrollHeight - pre.clientHeight - pre.scrollTop < 10;
       label.textContent = "Reasoning · " + events.length + (events.length === 1 ? " step" : " steps") + " · Live";
-      list.append(element("li", event.text));
+      list.append(stepLine(event.text));
       if (privateView) pre.append(JSON.stringify(event.raw, null, 2) + "\n");
       if (follow) list.scrollTop = list.scrollHeight;
       if (followRaw) pre.scrollTop = pre.scrollHeight;
